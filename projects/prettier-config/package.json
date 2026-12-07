@@ -1,6 +1,6 @@
 {
     "name": "@taiga-ui/prettier-config",
-    "version": "0.573.0",
+    "version": "0.574.0",
     "description": "Taiga-ui prettier config",
     "keywords": [
         "prettier",

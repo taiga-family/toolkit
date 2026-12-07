@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.574.0](https://github.com/taiga-family/toolkit/compare/v0.573.0...v0.574.0) (2026-11-30)
+
+This release contains internal technical improvements only. No changes to functionality, UI, or APIs.
+
 ## [0.573.0](https://github.com/taiga-family/toolkit/compare/v0.572.0...v0.573.0) (2026-11-23)
 
 This release contains internal technical improvements only. No changes to functionality, UI, or APIs.
