@@ -1,9 +1,15 @@
 import {AST_NODE_TYPES, type TSESTree} from '@typescript-eslint/utils';
+import ts from 'typescript';
 
 import {getDecoratorMetadata} from '../utils/angular/get-decorator-metadata';
 import {getImportsArray} from '../utils/angular/get-imports-array';
 import {createRule} from '../utils/create-rule';
 import {getImportedName} from '../utils/imports/get-imported-name';
+import {getAliasedSymbolIfNeeded, getSymbolAtNode} from '../utils/typescript/symbols';
+import {
+    getTypeAwareRuleContext,
+    type TypeAwareRuleContext,
+} from '../utils/typescript/type-aware-context';
 
 export interface ShortImportsException {
     from: string;
@@ -32,21 +38,95 @@ const DEFAULT_EXCEPTIONS: ShortImportsException[] = [
     {from: 'TuiTableBarsHostComponent', to: 'TuiTableBarsHost'},
 ];
 
+function canUseShorthand(
+    {checker, esTreeNodeToTSNodeMap}: TypeAwareRuleContext,
+    source: TSESTree.StringLiteral,
+    short: string,
+    imported: ts.Symbol,
+): boolean {
+    const module = getSymbolAtNode(source, checker, esTreeNodeToTSNodeMap);
+    const exported = module && checker.tryGetMemberInModuleExports(short, module);
+
+    if (!exported) {
+        return false;
+    }
+
+    const isTypeOnlyExport = exported.declarations?.some((declaration) =>
+        [declaration, declaration.parent.parent].some(
+            (node: ts.Node | undefined) =>
+                node && 'isTypeOnly' in node && node.isTypeOnly === true,
+        ),
+    );
+
+    if (isTypeOnlyExport) {
+        return false;
+    }
+
+    const shorthand = getAliasedSymbolIfNeeded(checker, exported);
+    const member = getAliasedSymbolIfNeeded(checker, imported);
+    const type = checker.getTypeOfSymbol(shorthand);
+
+    if (checker.isTupleType(type)) {
+        return type.getProperties().some((element) => {
+            const isRequiredIndex =
+                /^\d+$/.test(element.name) &&
+                (element.flags & ts.SymbolFlags.Optional) === 0;
+
+            return (
+                isRequiredIndex && checker.getTypeOfSymbol(element).getSymbol() === member
+            );
+        });
+    }
+
+    // An array's element type alone cannot tell us whether the value is present.
+    const declaration = shorthand.valueDeclaration;
+    const initializer =
+        declaration && 'initializer' in declaration && declaration.initializer;
+
+    const hasArrayLiteral =
+        checker.isArrayType(type) &&
+        initializer &&
+        typeof initializer === 'object' &&
+        'elements' in initializer &&
+        Array.isArray(initializer.elements);
+
+    return (
+        !!hasArrayLiteral &&
+        (initializer.elements as readonly ts.Node[]).some((element) => {
+            const symbol = checker.getSymbolAtLocation(element);
+
+            return !!symbol && getAliasedSymbolIfNeeded(checker, symbol) === member;
+        })
+    );
+}
+
 export const rule = createRule<Options, MessageIds>({
     create(
         context,
         [{decorators = DEFAULT_DECORATORS, exceptions = DEFAULT_EXCEPTIONS}],
     ) {
-        const sourceCode = context.getSourceCode();
-        const allowedDecorators = new Set(decorators);
+        if (!context.sourceCode.parserServices?.program) {
+            return {};
+        }
 
-        const importedFromTaiga: Record<
-            string,
-            {module: string; importedAs: string; isType: boolean}
-        > = {};
+        const typeContext = getTypeAwareRuleContext(context);
+        const {checker, esTreeNodeToTSNodeMap, sourceCode} = typeContext;
+        const allowedDecorators = new Set(decorators);
+        const shorthands = new Map<
+            ts.Symbol,
+            {
+                importDeclaration: TSESTree.ImportDeclaration;
+                importedAs: string;
+                short: string;
+            }
+        >();
 
         return {
             Decorator(decorator: TSESTree.Decorator) {
+                if (!shorthands.size) {
+                    return;
+                }
+
                 const metadata = getDecoratorMetadata(decorator, allowedDecorators);
 
                 if (!metadata) {
@@ -68,24 +148,19 @@ export const rule = createRule<Options, MessageIds>({
                 );
 
                 for (const importName of imports) {
-                    const found = importedFromTaiga[importName.name];
+                    const symbol = getSymbolAtNode(
+                        importName,
+                        checker,
+                        esTreeNodeToTSNodeMap,
+                    );
 
-                    if (!found) {
+                    const shorthand = symbol && shorthands.get(symbol);
+
+                    if (!shorthand) {
                         continue;
                     }
 
-                    const {importedAs, isType, module} = found;
-
-                    if (isType) {
-                        continue;
-                    }
-
-                    const exception = exceptions.find((ex) => ex.from === importedAs);
-
-                    const short = exception
-                        ? exception.to
-                        : importedAs.replace(/(?:Component|Directive)$/, '');
-
+                    const {importDeclaration, importedAs, short} = shorthand;
                     const fullText = sourceCode.getText();
                     const regex = new RegExp(String.raw`\b${importedAs}\b`, 'g');
                     const usageCount = (fullText.match(regex) ?? []).length;
@@ -94,20 +169,6 @@ export const rule = createRule<Options, MessageIds>({
                     context.report({
                         data: {newName: short, oldName: importedAs},
                         fix(fixer) {
-                            const importDeclaration = sourceCode.ast.body.find(
-                                (statement): statement is TSESTree.ImportDeclaration =>
-                                    statement.type === AST_NODE_TYPES.ImportDeclaration &&
-                                    statement.source.value === module,
-                            );
-
-                            const hasNoImports =
-                                !importDeclaration ||
-                                importDeclaration.specifiers.length === 0;
-
-                            if (hasNoImports) {
-                                return null;
-                            }
-
                             const specifierNames = importDeclaration.specifiers
                                 .filter(
                                     (clause): clause is TSESTree.ImportSpecifier =>
@@ -137,7 +198,7 @@ export const rule = createRule<Options, MessageIds>({
 
                             const newImport = `import { ${allNames.join(
                                 ', ',
-                            )} } from '${module}';`;
+                            )} } from '${importDeclaration.source.value}';`;
 
                             const alreadyHasShort = imports.some(
                                 (id) => id.name === short,
@@ -164,32 +225,49 @@ export const rule = createRule<Options, MessageIds>({
             },
 
             ImportDeclaration(node: TSESTree.ImportDeclaration) {
-                const isNotTaigaImport =
-                    !node.source.value.startsWith('@taiga-ui/') ||
-                    node.specifiers.length === 0;
+                const isTaigaValueImport =
+                    node.source.value.startsWith('@taiga-ui/') &&
+                    node.importKind !== 'type';
 
-                if (isNotTaigaImport) {
+                if (!isTaigaValueImport) {
                     return;
                 }
 
                 for (const spec of node.specifiers) {
-                    if (spec.type !== AST_NODE_TYPES.ImportSpecifier) {
+                    const isNamedValueImport =
+                        spec.type === AST_NODE_TYPES.ImportSpecifier &&
+                        spec.importKind !== 'type';
+
+                    if (!isNamedValueImport) {
                         continue;
                     }
 
-                    const importedClass = getImportedName(spec);
+                    const importedAs = getImportedName(spec);
+                    const exception = exceptions.find(({from}) => from === importedAs);
+                    const short =
+                        exception?.to ??
+                        importedAs.replace(/^(Tui[A-Z].*)(?:Component|Directive)$/, '$1');
 
-                    const matchesPattern =
-                        /^Tui[A-Z].*(?:Component|Directive)$/.test(importedClass) ||
-                        exceptions.some((exception) => exception.from === importedClass);
+                    if (short === importedAs) {
+                        continue;
+                    }
 
-                    if (matchesPattern) {
-                        importedFromTaiga[spec.local.name] = {
-                            importedAs: importedClass,
-                            isType:
-                                spec.importKind === 'type' || node.importKind === 'type',
-                            module: node.source.value,
-                        };
+                    const symbol = getSymbolAtNode(
+                        spec.local,
+                        checker,
+                        esTreeNodeToTSNodeMap,
+                    );
+
+                    const hasShorthand =
+                        symbol &&
+                        canUseShorthand(typeContext, node.source, short, symbol);
+
+                    if (hasShorthand) {
+                        shorthands.set(symbol, {
+                            importDeclaration: node,
+                            importedAs,
+                            short,
+                        });
                     }
                 }
             },
