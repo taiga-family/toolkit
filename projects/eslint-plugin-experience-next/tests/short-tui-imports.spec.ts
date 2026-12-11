@@ -6,8 +6,12 @@ const ruleTester = new RuleTester({
     languageOptions: {
         parser: require('@typescript-eslint/parser'),
         parserOptions: {
-            ecmaVersion: 2020,
-            sourceType: 'module',
+            projectService: {
+                allowDefaultProject: ['file.ts'],
+                defaultProject:
+                    './projects/eslint-plugin-experience-next/tests/fixtures/short-tui-imports/tsconfig.json',
+            },
+            tsconfigRootDir: process.cwd(),
         },
     },
 });
@@ -362,6 +366,22 @@ ruleTester.run('short-tui-imports', rule, {
         },
     ],
     valid: [
+        {
+            code: `
+                import {TuiOtherComponent} from '@taiga-ui/kit';
+
+                @Component({imports: [TuiOtherComponent]})
+                export class TestComponent {}
+            `,
+        },
+        {
+            code: `
+                import {TuiDataGridDirective} from '@taiga-ui/kit';
+
+                @Component({imports: [TuiDataGridDirective]})
+                export class TestComponent {}
+            `,
+        },
         {
             code: `
                 import {TuiDataListComponent} from '@taiga-ui/kit';
