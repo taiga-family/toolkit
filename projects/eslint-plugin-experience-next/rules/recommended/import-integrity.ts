@@ -18,6 +18,7 @@ import {
 import {isStringLiteral, type StringLiteral} from '../utils/ast/string-literals';
 import {createRule} from '../utils/create-rule';
 import {getResolvedVariable} from '../utils/eslint/scope';
+import {getAliasedSymbolIfNeeded} from '../utils/typescript/symbols';
 import {
     getTypeAwareRuleContext,
     type TypeAwareRuleContext,
@@ -961,12 +962,6 @@ function formatCyclePath(
     cwd: string,
 ): string {
     return cyclePath.map((fileName) => formatFileName(graph, fileName, cwd)).join(' -> ');
-}
-
-function getAliasedSymbolIfNeeded(checker: ts.TypeChecker, symbol: ts.Symbol): ts.Symbol {
-    return (symbol.flags & ts.SymbolFlags.Alias) === 0
-        ? symbol
-        : checker.getAliasedSymbol(symbol);
 }
 
 function isValueExport(checker: ts.TypeChecker, symbol: ts.Symbol): boolean {

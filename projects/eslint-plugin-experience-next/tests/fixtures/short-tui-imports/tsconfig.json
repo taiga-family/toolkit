@@ -1,0 +1,12 @@
+{
+    "compilerOptions": {
+        "strict": true,
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "paths": {
+            "@taiga-ui/anyway": ["./anyway.ts"],
+            "@taiga-ui/kit": ["./kit.ts"]
+        }
+    },
+    "include": ["*.ts"]
+}

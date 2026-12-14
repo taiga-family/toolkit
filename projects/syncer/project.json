@@ -22,7 +22,7 @@
             ],
             "executor": "nx:run-commands",
             "options": {
-                "command": "npm publish ./projects/{projectName} --access=public --ignore-scripts"
+                "command": "npm run publish -- ./projects/{projectName}"
             }
         }
     }

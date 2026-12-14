@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.575.0](https://github.com/taiga-family/toolkit/compare/v0.574.0...v0.575.0) (2026-12-11)
+
+### 🐞 Bug Fixes
+
+- **eslint-plugin-experience-next**: verify array membership before shortening Taiga UI imports
+  ([#2005](https://github.com/taiga-family/toolkit/pull/2005))
+  [(fc312e8)](https://github.com/taiga-family/toolkit/commit/fc312e8d5ff77ceb1e17defe6bbe117d64dc411c)
+
+## [0.574.0](https://github.com/taiga-family/toolkit/compare/v0.573.0...v0.574.0) (2026-11-30)
+
+This release contains internal technical improvements only. No changes to functionality, UI, or APIs.
+
+## [0.573.0](https://github.com/taiga-family/toolkit/compare/v0.572.0...v0.573.0) (2026-11-23)
+
+This release contains internal technical improvements only. No changes to functionality, UI, or APIs.
+
+## [0.572.0](https://github.com/taiga-family/toolkit/compare/v0.571.0...v0.572.0) (2026-11-16)
+
+This release contains internal technical improvements only. No changes to functionality, UI, or APIs.
+
 ## [0.571.0](https://github.com/taiga-family/toolkit/compare/v0.570.0...v0.571.0) (2026-11-11)
 
 ### 🐞 Bug Fixes

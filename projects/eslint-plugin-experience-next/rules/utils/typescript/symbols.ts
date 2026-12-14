@@ -1,7 +1,16 @@
 import {type TSESTree} from '@typescript-eslint/utils';
-import type ts from 'typescript';
+import ts from 'typescript';
 
 import {type NodeMap} from './node-map';
+
+export function getAliasedSymbolIfNeeded(
+    checker: ts.TypeChecker,
+    symbol: ts.Symbol,
+): ts.Symbol {
+    return (symbol.flags & ts.SymbolFlags.Alias) === 0
+        ? symbol
+        : checker.getAliasedSymbol(symbol);
+}
 
 export function getSymbolAtNode(
     node: TSESTree.Node,
