@@ -11,6 +11,7 @@
         "cspell": "cspell --relative --dot --gitignore .",
         "lint": "eslint .",
         "prettier": "prettier !package-lock.json . --ignore-path .gitignore",
+        "publish": "node scripts/publish.ts",
         "release": "npx nx run-many --target publish --all",
         "stylelint": "nx run stylelint-config:build && stylelint '**/*.{less,css}' --allow-empty-input --config package.json",
         "test": "jest ."
