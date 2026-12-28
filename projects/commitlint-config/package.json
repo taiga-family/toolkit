@@ -1,6 +1,6 @@
 {
     "name": "@taiga-ui/commitlint-config",
-    "version": "0.577.0",
+    "version": "0.578.0",
     "description": "Taiga UI commitlint config",
     "keywords": [
         "commitlint",
